@@ -76,66 +76,32 @@ inputs:
     required: false
     default: "target/site/jacoco"
 
-# Define the runs configuration
+# Define the runs configuration. Every bash step runs scripts/java-maven-build.sh, which reads the
+# inputs it needs from INPUT_* environment variables; see docs/design/build.md.
 runs:
   using: "composite"
   steps:
     - name: Set Maven Options
       shell: bash
-      run: export MAVEN_OPTS="${{ inputs.maven-options }}"
+      env:
+        INPUT_MAVEN_OPTIONS: ${{ inputs.maven-options }}
+      run: bash "${GITHUB_ACTION_PATH}/scripts/java-maven-build.sh" options
 
     - name: Lint
       if: inputs.run-lint == 'true'
       shell: bash
-      run: |
-        echo "::group::Running Lint"
-        echo "Running command: ${{ inputs.lint-command }} ${{ inputs.lint-args }}"
-        
-        # Check if pom.xml exists
-        if [ -f "pom.xml" ]; then
-          # Check if using checkstyle plugin and it's configured
-          if [[ "${{ inputs.lint-command }}" == *"checkstyle"* ]]; then
-            if grep -q "maven-checkstyle-plugin\|checkstyle-maven-plugin" pom.xml; then
-              ${{ inputs.lint-command }} ${{ inputs.lint-args }} || {
-                echo "::error::Linting failed. Please check the logs above for errors."
-                exit 1
-              }
-            else
-              echo "No checkstyle plugin configuration found in pom.xml. Skipping linting."
-            fi
-          else
-            ${{ inputs.lint-command }} ${{ inputs.lint-args }} || {
-              echo "::error::Linting failed. Please check the logs above for errors."
-              exit 1
-            }
-          fi
-        else
-          echo "No pom.xml found. Skipping linting."
-        fi
-        echo "::endgroup::"
+      env:
+        INPUT_LINT_COMMAND: ${{ inputs.lint-command }}
+        INPUT_LINT_ARGS: ${{ inputs.lint-args }}
+      run: bash "${GITHUB_ACTION_PATH}/scripts/java-maven-build.sh" lint
 
     - name: Test
       if: inputs.run-test == 'true'
       shell: bash
-      run: |
-        echo "::group::Running Tests"
-        echo "Running command: ${{ inputs.test-command }} ${{ inputs.test-args }}"
-        
-        # Check if pom.xml exists
-        if [ -f "pom.xml" ]; then
-          # Check if test sources exist
-          if [ -d "src/test" ] || find . -name "*Test.java" -o -name "*Tests.java" | grep -q .; then
-            ${{ inputs.test-command }} ${{ inputs.test-args }} || {
-              echo "::error::Tests failed. Please check the logs above for errors."
-              exit 1
-            }
-          else
-            echo "No test sources found. Skipping tests."
-          fi
-        else
-          echo "No pom.xml found. Skipping tests."
-        fi
-        echo "::endgroup::"
+      env:
+        INPUT_TEST_COMMAND: ${{ inputs.test-command }}
+        INPUT_TEST_ARGS: ${{ inputs.test-args }}
+      run: bash "${GITHUB_ACTION_PATH}/scripts/java-maven-build.sh" test
 
     - name: Archive code coverage results
       if: inputs.archive-coverage == 'true' && inputs.run-test == 'true'
@@ -147,55 +113,24 @@ runs:
     - name: Build
       if: inputs.run-build == 'true'
       shell: bash
-      run: |
-        echo "::group::Running Build"
-        echo "Running command: ${{ inputs.build-command }} ${{ inputs.build-args }}"
-        
-        # Check if pom.xml exists
-        if [ -f "pom.xml" ]; then
-          ${{ inputs.build-command }} ${{ inputs.build-args }} || {
-            echo "::error::Build failed. Please check the logs above for errors."
-            exit 1
-          }
-        else
-          echo "No pom.xml found. Skipping build."
-        fi
-        echo "::endgroup::"
+      env:
+        INPUT_BUILD_COMMAND: ${{ inputs.build-command }}
+        INPUT_BUILD_ARGS: ${{ inputs.build-args }}
+      run: bash "${GITHUB_ACTION_PATH}/scripts/java-maven-build.sh" build
 
     - name: Package
       if: inputs.run-package == 'true'
       shell: bash
-      run: |
-        echo "::group::Running Package"
-        echo "Running command: ${{ inputs.package-command }} ${{ inputs.package-args }}"
-        
-        # Check if pom.xml exists
-        if [ -f "pom.xml" ]; then
-          ${{ inputs.package-command }} ${{ inputs.package-args }} || {
-            echo "::error::Package failed. Please check the logs above for errors."
-            exit 1
-          }
-        else
-          echo "No pom.xml found. Skipping package."
-        fi
-        echo "::endgroup::"
+      env:
+        INPUT_PACKAGE_COMMAND: ${{ inputs.package-command }}
+        INPUT_PACKAGE_ARGS: ${{ inputs.package-args }}
+      run: bash "${GITHUB_ACTION_PATH}/scripts/java-maven-build.sh" package
 
     - name: List Built Artifacts
       if: inputs.run-build == 'true' && success()
       id: built-artifacts
       shell: bash
-      run: |
-        echo "::group::Built Artifacts"
-        if [ -d "target" ]; then
-          echo "Built artifacts in target/:"
-          find target -name "*.jar" -o -name "*.war" -o -name "*.ear" 2>/dev/null | head -20 || echo "No packaged artifacts found"
-          if [ -d "target/classes" ]; then
-            echo "Compiled classes available in target/classes/"
-          fi
-        else
-          echo "No target directory found"
-        fi
-        echo "::endgroup::"
+      run: bash "${GITHUB_ACTION_PATH}/scripts/java-maven-build.sh" artifacts
 
 # Define the branding for the action in the GitHub Marketplace
 branding:
